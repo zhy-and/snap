@@ -1,5 +1,6 @@
 package com.snap.intelligence.musics.db;
 
+import com.snap.intelligence.musics.analytics.SnapAdExAnalytics;
 import static com.snap.intelligence.musics.constants.PosExtKt.MMKV_COEFS;
 import static com.snap.intelligence.musics.constants.PosExtKt.MMKV_LINES;
 import static com.snap.intelligence.musics.constants.PosExtKt.MMKV_SYS;
@@ -115,6 +116,7 @@ public class CommonTools {
 //    }
 
     public static void valueUpload(AdValue adValue, String adType, String adId,Long pos) {
+        SnapAdExAnalytics.reportAdmob(adValue);
         try {
             initAFEvents(adValue,adId,adType);
             double configValues = 0;

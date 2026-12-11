@@ -1,5 +1,6 @@
 package com.snap.intelligence.musics
 
+import com.snap.intelligence.musics.analytics.SnapAdExAnalytics
 import com.snap.intelligence.musics.analytics.SnapPushAnalytics
 import com.snap.intelligence.musics.notification.localpush.SnapLocalEventPushBootstrap
 import com.snap.intelligence.musics.notification.localpush.LocalPushTelemetry
@@ -299,6 +300,7 @@ class App : Application(), ImageLoaderFactory {
             Timber.plant(Timber.DebugTree())
         }
         initManager()
+        SnapAdExAnalytics.prefetchDeviceInfo(this)
         LocalPushTelemetry.listener = object : LocalPushTelemetry.Listener {
             override fun funnel(context: Context, values: Map<String, String>) {
                 SnapPushAnalytics.logLpFunnel(context, values)

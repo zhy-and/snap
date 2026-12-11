@@ -1,4 +1,5 @@
 package com.snap.intelligence.musics.mob
+import com.snap.intelligence.musics.analytics.SnapAdExAnalytics
 import android.app.Activity
 import android.content.Intent
 import android.text.TextUtils
@@ -276,6 +277,7 @@ class SnapMobManager {
                 }
 
                 override fun onInterstitialAdShow(adInfo: TUAdInfo?) {
+                    SnapAdExAnalytics.reportTopOn(adInfo)
                     mInterstitialAd?.load()
                     LogUtils.e("topon onInterstitialAdShow")
                 }
