@@ -1,5 +1,8 @@
 package com.snap.intelligence.musics.playback
 
+import com.snap.intelligence.musics.widget.SnapMusicPlayerAppWidgetProvider
+import com.snap.intelligence.musics.notification.localpush.SnapPlaybackPushWatcher
+import com.snap.intelligence.musics.notification.localpush.SnapAudioFocusPushBridge
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -160,8 +163,11 @@ class MusicService : MediaLibraryService(),
     @Inject
     lateinit var mediaLibrarySessionCallback: MediaLibrarySessionCallback
 
+    private var audioFocusSuppressed = false
+    private var widgetProgressJob: Job? = null
     private var scope = CoroutineScope(Dispatchers.Main) + Job()
     private val binder = MusicBinder()
+    private val streamAddresses = SnapStreamAddresses()
 
     private lateinit var connectivityManager: ConnectivityManager
 
@@ -562,6 +568,56 @@ class MusicService : MediaLibraryService(),
     }
 
     override fun onEvents(player: Player, events: Player.Events) {
+        if (events.contains(Player.EVENT_PLAYBACK_SUPPRESSION_REASON_CHANGED)) {
+            val transientLoss = player.playbackSuppressionReason ==
+                Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS
+            if (transientLoss && !audioFocusSuppressed) {
+                SnapAudioFocusPushBridge.onTransientAudioFocusLoss(this)
+            }
+            audioFocusSuppressed = transientLoss
+        }
+        if (events.containsAny(
+                Player.EVENT_MEDIA_ITEM_TRANSITION,
+                Player.EVENT_PLAYBACK_STATE_CHANGED,
+                Player.EVENT_PLAY_WHEN_READY_CHANGED,
+                Player.EVENT_POSITION_DISCONTINUITY,
+                Player.EVENT_TIMELINE_CHANGED,
+            )) {
+            val metadata = player.currentMetadata
+            SnapMusicPlayerAppWidgetProvider.updatePlayback(
+                this,
+                metadata?.title,
+                metadata?.artists?.joinToString(", ") { it.name },
+                player.duration.coerceAtLeast(0L),
+                player.currentPosition.coerceAtLeast(0L),
+                player.isPlaying,
+            )
+            widgetProgressJob?.cancel()
+            if (player.isPlaying) {
+                widgetProgressJob = scope.launch {
+                    while (isActive && player.isPlaying) {
+                        delay(15_000L)
+                        if (isActive && player.isPlaying) {
+                            val currentMetadata = player.currentMetadata
+                            SnapMusicPlayerAppWidgetProvider.updatePlayback(
+                                this@MusicService,
+                                currentMetadata?.title,
+                                currentMetadata?.artists?.joinToString(", ") { it.name },
+                                player.duration.coerceAtLeast(0L),
+                                player.currentPosition.coerceAtLeast(0L),
+                                true,
+                            )
+                        }
+                    }
+                }
+            }
+            SnapPlaybackPushWatcher.onPlaybackChanged(
+                this,
+                hasSong = player.currentMediaItem != null,
+                isPlaying = player.isPlaying,
+            )
+        }
+
         if (events.containsAny(Player.EVENT_PLAYBACK_STATE_CHANGED, Player.EVENT_PLAY_WHEN_READY_CHANGED)) {
             val isBufferingOrReady = player.playbackState == Player.STATE_BUFFERING || player.playbackState == Player.STATE_READY
             if (isBufferingOrReady && player.playWhenReady) {
@@ -598,6 +654,7 @@ class MusicService : MediaLibraryService(),
     }
 
     override fun onPlayerError(error: PlaybackException) {
+        streamAddresses.playerFailedOn(player.currentMediaItem?.mediaId)
         if (dataStore.get(AutoSkipNextOnErrorKey, false) &&
             isInternetAvailable(this) &&
             player.hasNextMediaItem()
@@ -629,7 +686,6 @@ class MusicService : MediaLibraryService(),
             .setFlags(FLAG_IGNORE_CACHE_ON_ERROR)
 
     private fun createDataSourceFactory(): DataSource.Factory {
-        val songUrlCache = HashMap<String, Pair<String, Long>>()
         return ResolvingDataSource.Factory(createCacheDataSource()) { dataSpec ->
             if (dataSpec.uri?.scheme == "content") {
                 // 直接使用 ContentResolver 处理 content:// URI
@@ -645,9 +701,9 @@ class MusicService : MediaLibraryService(),
                 return@Factory dataSpec
             }
 
-            songUrlCache[mediaId]?.takeIf { it.second < System.currentTimeMillis() }?.let {
+            streamAddresses.of(mediaId, System.currentTimeMillis())?.let {
                 scope.launch(Dispatchers.IO) { recoverSong(mediaId) }
-                return@Factory dataSpec.withUri(it.first.toUri())
+                return@Factory dataSpec.withUri(it.toUri())
             }
 
             // Check whether format exists so that users from older version can view format details
@@ -712,9 +768,12 @@ class MusicService : MediaLibraryService(),
 
             val streamUrl = playbackData.streamUrl
 
-            songUrlCache[mediaId] =
-                streamUrl to System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L)
-            dataSpec.withUri(streamUrl.toUri()).subrange(dataSpec.uriPositionOffset, CHUNK_LENGTH)
+            streamAddresses.keep(
+                mediaId,
+                streamUrl,
+                System.currentTimeMillis() + (playbackData.streamExpiresInSeconds * 1000L),
+            )
+            dataSpec.withUri(streamUrl.toUri())
         }
     }
 
@@ -804,6 +863,7 @@ class MusicService : MediaLibraryService(),
     }
 
     override fun onDestroy() {
+        widgetProgressJob?.cancel()
         if (dataStore.get(PersistentQueueKey, true)) {
             saveQueueToDisk()
         }

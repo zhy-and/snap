@@ -1,5 +1,8 @@
 package com.snap.intelligence.musics.local
 
+import com.snap.intelligence.musics.runtime.SnapNotificationToolbarHelper
+import com.snap.intelligence.musics.widget.SnapMusicPlayerAppWidgetProvider
+import com.snap.intelligence.musics.widget.SnapWidgetEntryUi
 import com.snap.intelligence.musics.local.frag.AlbumsFragment
 import com.snap.intelligence.musics.local.frag.ArtistsFragment
 import android.content.ComponentName
@@ -13,7 +16,6 @@ import android.text.SpannableString
 import android.text.Spanned
 import android.text.TextUtils
 import android.text.style.StyleSpan
-import android.view.KeyEvent
 import android.view.View
 import android.widget.TextView
 import androidx.compose.runtime.getValue
@@ -63,6 +65,33 @@ import com.snap.intelligence.musics.work.SnapBasicInterfaces
 import kotlinx.coroutines.launch
 
 class LocalHomeActivity : BasicView() {
+    private var pendingOpenPlayer = false
+
+    private fun openPlayerIfRequested() {
+        if (pendingOpenPlayer && playerConnection != null) {
+            pendingOpenPlayer = false
+            startActivity(Intent(this, LocalMusicPlayerActivity::class.java))
+        }
+    }
+
+    private fun openToolbarTabIfRequested() {
+        when (intent.getStringExtra(SnapNotificationToolbarHelper.EXTRA_ACTION)) {
+            "favorites" -> binding.viewPager.setCurrentItem(3, false)
+            "library" -> binding.viewPager.setCurrentItem(0, false)
+        }
+        intent.removeExtra(SnapNotificationToolbarHelper.EXTRA_ACTION)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingOpenPlayer = intent.getBooleanExtra(SnapMusicPlayerAppWidgetProvider.EXTRA_OPEN_PLAYER, false)
+        SnapWidgetEntryUi.requestFromNotification(this, intent)
+        openToolbarTabIfRequested()
+        openPlayerIfRequested()
+    }
+
+
     override fun onStart() {
         super.onStart()
         startService(Intent(this@LocalHomeActivity, MusicService::class.java))
@@ -103,6 +132,7 @@ class LocalHomeActivity : BasicView() {
         override fun onServiceConnected(name: ComponentName?, service: IBinder?) {
             if (service is MusicBinder) {
                 playerConnection = PlayerConnection(this@LocalHomeActivity, service, database, lifecycleScope)
+                openPlayerIfRequested()
                 lifecycleScope.launch {
                     playerConnection?.mediaMetadata?.collect{
                         if (MMKV.defaultMMKV().getBoolean("hasPer",false)){
@@ -131,16 +161,12 @@ class LocalHomeActivity : BasicView() {
         }
     }
 
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK){
-            if (SnapMobManager.homeStudy.checkReferNature()) {
-                SnapMobManager.homeStudy.showTopOnInter(backTopOnInter(), this)
-                return true
-            }
-            moveTaskToBack(false)
-            return true
+    override fun handleBackPressed() {
+        if (SnapMobManager.homeStudy.checkReferNature()) {
+            SnapMobManager.homeStudy.showTopOnInter(backTopOnInter(), this)
+            return
         }
-        return super.onKeyDown( keyCode,event)
+        SnapWidgetEntryUi.showExitRetain(this) { moveTaskToBack(false) }
     }
     private lateinit var database: MusicDatabase
     private lateinit var binding: ActivityLocalIndexBinding
@@ -158,6 +184,7 @@ class LocalHomeActivity : BasicView() {
     }
     override fun onResume() {
         super.onResume()
+        requestNotificationPermissionAtHome()
         try {
             if (playerConnection != null && playerConnection?.player?.currentMetadata != null && MMKV.defaultMMKV().getBoolean("hasPer",false)){
                 playerConnection?.mediaMetadata?.let {
@@ -197,8 +224,10 @@ class LocalHomeActivity : BasicView() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        pendingOpenPlayer = intent.getBooleanExtra(SnapMusicPlayerAppWidgetProvider.EXTRA_OPEN_PLAYER, false)
         binding = ActivityLocalIndexBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        SnapWidgetEntryUi.requestFromNotification(this, intent)
         MMKV.defaultMMKV().putString(MUSIC_CONSTANT_CURRENT_PAGE,"local")
         try {
             SnapMobManager.homeStudy.showTopOnInter(homeTopOnInter(), this)
@@ -207,6 +236,7 @@ class LocalHomeActivity : BasicView() {
         }
         database =  InternalDatabase.newInstance(this)
         setupViewPager()
+        openToolbarTabIfRequested()
         setupTabLayout()
         // Initialize adapters
         // Set up RecyclerViews

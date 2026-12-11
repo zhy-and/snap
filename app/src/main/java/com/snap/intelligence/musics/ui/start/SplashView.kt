@@ -1,10 +1,11 @@
 package com.snap.intelligence.musics.ui.start
 
+import com.snap.intelligence.musics.notification.SnapNotificationPermissionPolicy
+import com.snap.intelligence.musics.widget.SnapMusicPlayerAppWidgetProvider
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.view.KeyEvent
 import com.blankj.utilcode.util.LogUtils
 import com.blankj.utilcode.util.ThreadUtils
 import com.snap.intelligence.musics.App
@@ -29,17 +30,15 @@ import java.util.concurrent.atomic.AtomicBoolean
 
 
 class SplashView : BasicView() {
+    private var waitForNotificationPermissionResult = false
+    private var homeNavigationPending = false
     private lateinit var binding: ViewSplashBinding
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK) {
-            return true
-        }
-        return super.onKeyDown(keyCode, event)
-    }
+    override fun handleBackPressed() = Unit
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
        binding = ViewSplashBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        waitForNotificationPermissionResult = requestNotificationPermissionAtLaunch()
         try {
             if (!EventBus.getDefault().isRegistered(this)) {
                 EventBus.getDefault().register(this)
@@ -122,15 +121,33 @@ class SplashView : BasicView() {
 
 
     private fun toHomePage() {
-       val lauchTime =  MMKV.defaultMMKV().getInt(MMKV_LAUCH_TIME,15)
+        if (SnapNotificationPermissionPolicy.shouldDeferHomeNavigation(waitForNotificationPermissionResult)) {
+            homeNavigationPending = true
+            return
+        }
+        val openPlayer = intent.getBooleanExtra("local_push_open_player", false)
+        val requestWidget = intent.getBooleanExtra("local_push_request_widget_pin", false)
+        val lauchTime = if (openPlayer || requestWidget) 0 else MMKV.defaultMMKV().getInt(MMKV_LAUCH_TIME, 15)
         messManager?.postDelayed({
-            if (MMKV.defaultMMKV().getBoolean(MUSIC_CONSTANT_IS_M_USER,false)){
-                startActivity(Intent(this, HomeActivity::class.java))
-            }else{
-                startActivity(Intent(this, LocalHomeActivity::class.java))
+            val homeIntent = if (MMKV.defaultMMKV().getBoolean(MUSIC_CONSTANT_IS_M_USER, false)) {
+                Intent(this, HomeActivity::class.java)
+            } else {
+                Intent(this, LocalHomeActivity::class.java)
+            }.apply {
+                putExtra(SnapMusicPlayerAppWidgetProvider.EXTRA_OPEN_PLAYER, openPlayer)
+                putExtra("local_push_request_widget_pin", requestWidget)
             }
+            startActivity(homeIntent)
             finish()
         }, lauchTime * 1000L)
+    }
+
+    override fun onNotificationPermissionRequestFinished() {
+        waitForNotificationPermissionResult = false
+        if (homeNavigationPending && !isFinishing && !isDestroyed) {
+            homeNavigationPending = false
+            toHomePage()
+        }
     }
 
     override fun onDestroy() {

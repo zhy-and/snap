@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="notif_toolbar_bg">#FF1E1D18</color>
+    <color name="notif_toolbar_divider">#FF49322E</color>
+    <color name="notif_toolbar_icon_bg">#FFA41B00</color>
+    <color name="notif_toolbar_text">#FFFFF5F2</color>
+</resources>

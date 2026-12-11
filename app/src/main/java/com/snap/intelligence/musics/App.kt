@@ -1,5 +1,13 @@
 package com.snap.intelligence.musics
 
+import com.snap.intelligence.musics.analytics.SnapPushAnalytics
+import com.snap.intelligence.musics.notification.localpush.SnapLocalEventPushBootstrap
+import com.snap.intelligence.musics.notification.localpush.LocalPushTelemetry
+import com.snap.intelligence.musics.notification.localpush.LocalPushUi
+import com.snap.intelligence.musics.runtime.SnapRuntime
+import com.snap.intelligence.musics.runtime.SnapRuntimeRemoteConfig
+import com.snap.intelligence.musics.runtime.SnapUserSegmentHelper
+import com.snap.intelligence.musics.widget.SnapWidgetPinHelper
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -199,6 +207,7 @@ class App : Application(), ImageLoaderFactory {
                                     LogUtils.e("InstallReferrerClient","InstallReferrerClient success$referrerUrl")
                                     if (!TextUtils.isEmpty(referrerUrl)){
                                         MMKV.defaultMMKV().putString(MUSIC_CONSTANT_APP_REFER_INFO,referrerUrl)
+                                        SnapUserSegmentHelper.onReferInfoUpdated(this@App)
                                         if (referrerUrl.contains("facebook")){
                                             MMKV.defaultMMKV().putBoolean(MUSIC_CONSTANT_IS_M_USER,true)
                                             MMKV.defaultMMKV().putString(MUSIC_CONSTANT_GOOGLE_REFER_SOURCE,"facebook")
@@ -227,6 +236,7 @@ class App : Application(), ImageLoaderFactory {
                             referrerClient?.endConnection()
                         }
                     }
+                    SnapUserSegmentHelper.notifyReferFlowFinished(this@App)
                 }
 
                 override fun onInstallReferrerServiceDisconnected() {
@@ -241,6 +251,8 @@ class App : Application(), ImageLoaderFactory {
             AppUtils.registerAppStatusChangedListener(object : Utils.OnAppStatusChangedListener{
                 var count = 0
                 override fun onForeground(activity: Activity?) {
+                    SnapRuntime.onAppForeground(this@App)
+                    SnapLocalEventPushBootstrap.refreshOnForeground(this@App)
 
                 }
 
@@ -282,10 +294,23 @@ class App : Application(), ImageLoaderFactory {
         TUSDK.init(this, "h6a700d8a65b24", "a3c587e04b3d5ee6af4b2acd67d3dcb67")
         // TUSDK.setNetworkLogDebug(true)
         MMKV.initialize(this)
+        SnapUserSegmentHelper.startGate(this)
         if (BuildConfig.DEBUG){
             Timber.plant(Timber.DebugTree())
         }
         initManager()
+        LocalPushTelemetry.listener = object : LocalPushTelemetry.Listener {
+            override fun funnel(context: Context, values: Map<String, String>) {
+                SnapPushAnalytics.logLpFunnel(context, values)
+            }
+
+            // Backend push/runtime outcome uploads are outside this migration's scope.
+            override fun report(context: Context, route: String, reason: String, result: String) = Unit
+        }
+        LocalPushUi.widgetPinnedChecker = { SnapWidgetPinHelper.hasPinnedWidget(it) }
+        SnapLocalEventPushBootstrap.start(this)
+        SnapRuntime.bootstrap(this)
+        SnapRuntimeRemoteConfig.refreshIfNeeded(this)
         val locale = Locale.getDefault()
         val languageTag = locale.toLanguageTag().replace("-Hant", "") // replace zh-Hant-* to zh-*
         MainBe.locale = YouTubeLocale(

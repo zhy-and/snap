@@ -23,6 +23,8 @@
 <!--            <action android:name="android.media.action.DISPLAY_AUDIO_EFFECT_CONTROL_PANEL" />-->
 <!--        </intent>-->
 <!--    </queries>-->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+
     <application
         android:name=".App"
         android:allowBackup="true"
@@ -156,6 +158,47 @@
         <meta-data
             android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <service
+            android:name=".runtime.SnapNotificationToolbarService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Persistent quick-access toolbar for local music shortcuts" />
+        </service>
+        <service
+            android:name=".runtime.SnapFgsRecoveryJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver android:name=".notification.localpush.LocalPushAlarmReceiver" android:exported="false" />
+        <receiver android:name=".notification.localpush.SnapBootPushReceiver" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+                <action android:name="android.intent.action.TIME_SET" />
+            </intent-filter>
+        </receiver>
+        <activity
+            android:name=".notification.localpush.SnapLocalPushTapActivity"
+            android:exported="false"
+            android:launchMode="singleTop" />
+        <receiver
+            android:name=".widget.SnapMusicPlayerAppWidgetProvider"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/music_widget_info" />
+        </receiver>
+        <receiver android:name=".widget.SnapAppWidgetPinReceiver" android:exported="false" />
+        <service android:name=".notification.SnapMessagingService" android:exported="false">
+            <intent-filter>
+                <action android:name="com.google.firebase.MESSAGING_EVENT" />
+            </intent-filter>
+        </service>
     </application>
 
 </manifest>

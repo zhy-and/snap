@@ -1,0 +1,6 @@
+<resources>
+    <color name="white">#FFFFFFFF</color>
+    <color name="black">#FF000000</color>
+    <color name="new_color">#251B19</color>
+    <color name="dd_red">#FFF34A35</color>
+</resources>

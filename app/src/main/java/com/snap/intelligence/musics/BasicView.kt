@@ -1,5 +1,14 @@
 package com.snap.intelligence.musics
 
+import android.Manifest
+import android.content.pm.PackageManager
+import android.os.Build
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import com.snap.intelligence.musics.notification.SnapNotificationPermissionPolicy
+import com.snap.intelligence.musics.runtime.SnapRuntime
+import com.snap.intelligence.musics.analytics.SnapPushAnalytics
+import com.tencent.mmkv.MMKV
 import android.content.Intent
 import android.graphics.drawable.ColorDrawable
 import android.os.Bundle
@@ -8,6 +17,7 @@ import android.view.KeyEvent
 import android.widget.ImageView
 import android.widget.TextView
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.addCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import com.blankj.utilcode.util.LogUtils
@@ -32,6 +42,79 @@ import com.snap.intelligence.musics.ui.start.HomeActivity.Companion.showed
 import options
 
 open class BasicView : AppCompatActivity() {
+    private var notificationRequestInFlight = false
+
+    private val notificationPermissionLauncher =
+        registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+            notificationRequestInFlight = false
+            val result = SnapNotificationPermissionPolicy.afterResult(
+                granted || hasNotificationPermission(), notificationDenials(),
+            )
+            MMKV.defaultMMKV().putInt(NOTIFICATION_DENIALS_KEY, result.denials)
+            SnapPushAnalytics.logPermissionPath(this, if (result.nextStep == SnapNotificationPermissionPolicy.NextStep.GRANTED) "path_notif_perm_granted" else "path_notif_perm_denied")
+            if (result.nextStep == SnapNotificationPermissionPolicy.NextStep.GRANTED) {
+                SnapRuntime.onNotificationPermissionGranted(this)
+            }
+            onNotificationPermissionRequestFinished()
+        }
+
+    protected fun hasNotificationPermission(): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+
+    private fun notificationDenials(): Int = MMKV.defaultMMKV().getInt(NOTIFICATION_DENIALS_KEY, 0)
+
+    /**
+     * Starts the startup permission request when Android needs one.
+     *
+     * @return true only when a system permission sheet was launched.  The splash screen uses
+     * this to avoid navigating away before Android delivers that request's result.
+     */
+    fun requestNotificationPermissionAtLaunch(): Boolean {
+        if (hasNotificationPermission()) {
+            SnapRuntime.onNotificationPermissionGranted(this)
+            return false
+        }
+        if (SnapNotificationPermissionPolicy.canLaunchRequest(
+                notificationRequestInFlight,
+                SnapNotificationPermissionPolicy.shouldRequestAtLaunch(notificationDenials()),
+            )
+        ) {
+            SnapPushAnalytics.logPermissionPath(this, "path_notif_perm_shown")
+            notificationRequestInFlight = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            return true
+        }
+        return false
+    }
+
+    /** Retries the system prompt once after the startup request was denied. */
+    fun requestNotificationPermissionAtHome() {
+        if (hasNotificationPermission() || isFinishing) return
+        if (SnapNotificationPermissionPolicy.canLaunchRequest(
+                notificationRequestInFlight,
+                SnapNotificationPermissionPolicy.shouldRequestAtHome(
+                    notificationDenials(),
+                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                        shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS),
+                ),
+            )
+        ) {
+            SnapPushAnalytics.logPermissionPath(this, "path_notif_perm_home_retry")
+            notificationRequestInFlight = true
+            notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+    }
+
+    /** Called after a system notification-permission sheet has been dismissed. */
+    protected open fun onNotificationPermissionRequestFinished() = Unit
+
+    companion object {
+        private const val NOTIFICATION_DENIALS_KEY = "push_notification_denials"
+    }
+
+
+
     fun startInterActivity(intent: Intent, pos : Long,isFinish : Boolean = true){
         showed = true
         if (!SnapPosManager.posIsCanShow(pos) && SnapMobManager.homeStudy.uniqueInter == null){
@@ -96,6 +179,7 @@ open class BasicView : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        onBackPressedDispatcher.addCallback(this) { handleBackPressed() }
         if (localClassName.contains("LocalHomeActivity")){
             ImmersionBar.with(this).transparentStatusBar().init()
         }
@@ -164,34 +248,21 @@ open class BasicView : AppCompatActivity() {
     private fun checkPageOne(): Boolean {
         return this.localClassName.contains("MainPlayer")
     }
-    override fun onKeyDown(keyCode: Int, event: KeyEvent?): Boolean {
-        if (keyCode == KeyEvent.KEYCODE_BACK){
-            if (checkPageOne()){
-                LogUtils.e("------------------------one back ")
-                SnapMobManager.homeStudy.getShowCyAds(finishPageInterOne(),this)
-                finish()
-                return true
-            }else if(checkPageTwo()){
-                LogUtils.e("------------------------two back ")
-                SnapMobManager.homeStudy.getShowCyAds(finishPageInterTwo(),this)
-                finish()
-                return true
-            }else if(checkPageThr()){
-                LogUtils.e("------------------------thr back ")
-                SnapMobManager.homeStudy.getShowCyAds(finishPageInterThr(),this)
-                finish()
-                return true
-            }else if(checkPageFor()){
-                LogUtils.e("------------------------for back ")
-                SnapMobManager.homeStudy.getShowCyAds(finishPageInterFor(),this)
-                finish()
-                return true
-            }else{
-                finish()
-                return true
-            }
+    protected open fun handleBackPressed() {
+        if (checkPageOne()){
+            LogUtils.e("------------------------one back ")
+            SnapMobManager.homeStudy.getShowCyAds(finishPageInterOne(),this)
+        }else if(checkPageTwo()){
+            LogUtils.e("------------------------two back ")
+            SnapMobManager.homeStudy.getShowCyAds(finishPageInterTwo(),this)
+        }else if(checkPageThr()){
+            LogUtils.e("------------------------thr back ")
+            SnapMobManager.homeStudy.getShowCyAds(finishPageInterThr(),this)
+        }else if(checkPageFor()){
+            LogUtils.e("------------------------for back ")
+            SnapMobManager.homeStudy.getShowCyAds(finishPageInterFor(),this)
         }
-        return  super.onKeyDown(keyCode,event)
+        finish()
     }
     private fun checkPageTwo(): Boolean {
         return (this.localClassName.contains("MoodDetailsActivity")

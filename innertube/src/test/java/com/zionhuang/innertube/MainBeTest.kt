@@ -31,7 +31,7 @@ class MainBeTest {
     @Test
     fun `Check 'player' endpoint`() = runBlocking {
         VIDEO_IDS.forEach { videoId ->
-            val playerResponse = youTube.player(videoId).getOrThrow()
+            val playerResponse = youTube.player(videoId, client = com.zionhuang.innertube.models.YouTubeClient.VISIONOS).getOrThrow()
             assertTrue(playerResponse.playabilityStatus.status == "OK")
         }
     }
@@ -42,7 +42,7 @@ class MainBeTest {
     @Test
     fun `Check playable stream`() = runBlocking {
         VIDEO_IDS.forEach { videoId ->
-            val playerResponse = youTube.player(videoId).getOrThrow()
+            val playerResponse = youTube.player(videoId, client = com.zionhuang.innertube.models.YouTubeClient.VISIONOS).getOrThrow()
             val format = playerResponse.streamingData!!.adaptiveFormats[0]
             val url = format.url!!
             println(url)

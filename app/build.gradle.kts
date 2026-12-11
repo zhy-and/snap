@@ -10,11 +10,11 @@ plugins {
 
 android {
     namespace = "com.snap.intelligence.musics"
-    compileSdk = 35
+    compileSdk = 36
     defaultConfig {
         applicationId = "com.snap.intelligence.musics"
         minSdk = 24
-        targetSdk = 35
+        targetSdk = 36
         versionCode = 4
         versionName = "1.0.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -137,6 +137,9 @@ dependencies {
     implementation (platform("com.google.firebase:firebase-bom:32.1.0"))
     implementation ("com.google.firebase:firebase-analytics")
     implementation ("com.google.firebase:firebase-crashlytics")
+    implementation("com.google.firebase:firebase-messaging")
+    implementation("com.google.firebase:firebase-config")
+    implementation("androidx.lifecycle:lifecycle-process:2.8.4")
     implementation ("com.facebook.android:facebook-android-sdk:11.3.0")
 //    implementation ("com.alibaba:fastjson:1.2.83")
     implementation("androidx.webkit:webkit:1.14.0")

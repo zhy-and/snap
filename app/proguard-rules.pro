@@ -398,3 +398,6 @@
 -dontwarn org.json.**
 -keep class com.thinkup.** { *; }
 -dontwarn com.thinkup.**
+
+# Local push config is decoded by Gson, including nested generic Maps.
+-keep class com.snap.intelligence.musics.notification.localpush.SnapLocalPushConfig$* { *; }
