@@ -126,7 +126,7 @@ dependencies {
     implementation ("com.google.android.flexbox:flexbox:3.0.0")
 
     // admob todo
-    implementation("com.google.android.gms:play-services-ads:22.4.0")
+    implementation("com.google.android.gms:play-services-ads:24.5.0")
     implementation ("com.squareup.okhttp3:okhttp:4.10.0")
     implementation ("org.greenrobot:eventbus:3.3.1")
     implementation ("com.google.android.ump:user-messaging-platform:2.2.0")
