@@ -4,6 +4,14 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 
     repositories {
+        // Preserve the SDM versions no longer available from the remote repository.
+        maven {
+            url = uri(rootDir.resolve("gradle/vendor-maven"))
+            content {
+                includeVersion("com.thinkup.sdk", "adapter-tpn-sdm", "6.5.68.1.1")
+                includeVersion("com.smartdigimkttech.sdk", "smartdigimkttech-sdk", "6.5.68")
+            }
+        }
         google()
         mavenCentral()
         maven { setUrl("https://jitpack.io") }

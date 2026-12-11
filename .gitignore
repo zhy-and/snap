@@ -1,6 +1,7 @@
 # Built application files
 *.apk
 *.aar
+!gradle/vendor-maven/**/*.aar
 *.ap_
 *.aab
 
